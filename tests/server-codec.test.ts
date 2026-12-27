@@ -924,6 +924,92 @@ describe('Lavalink v4 HTTP server: player REST lifecycle', () => {
       await engine.close();
     }
   });
+
+  it('treats PATCH position as new-track start offset, not a seek on the outgoing track', async () => {
+    const stub = new StubSourceEngine(wavPath);
+    const engine = new NodeLinkEngine({ sourceEngine: asSourceEngine(stub) });
+    const handle = await startLavalinkV4Server(engine, {
+      host: '127.0.0.1',
+      port: 0,
+      password: TEST_PASSWORD,
+      botUserId: '999',
+    });
+    try {
+      const producer = new FakeProducer(1);
+      const fake = new FakeVoice(producer);
+      const player = attachFakeVoice(engine, '5003', fake);
+      const seekCalls: number[] = [];
+      const playCalls: Array<number | null> = [];
+      const origSeek = player.seekMs.bind(player);
+      player.seekMs = (targetMs: number): void => {
+        seekCalls.push(targetMs);
+        origSeek(targetMs);
+      };
+      const origPlay = player.playResolved.bind(player);
+      player.playResolved = async (
+        track: ResolvedTrack,
+        initialPositionMs: number | null = null,
+        noReplace = false,
+      ): Promise<void> => {
+        playCalls.push(initialPositionMs);
+        return origPlay(track, initialPositionMs, noReplace);
+      };
+
+      const encodedPlayable = encodeTrack(makeTrackInfo({
+        identifier: 'stub:playable',
+        title: 'Stub Playable',
+        author: 'Stub Artist',
+        durationMs: 100,
+        isStream: false,
+        isSeekable: true,
+        uri: '',
+        artworkUrl: null,
+        source: TrackSource.Local,
+        requester: null,
+      }));
+      const url = '/v4/sessions/sess-a/players/5003';
+
+      // Start track A with position 0: no seek, start offset 0.
+      const first = await httpReq(handle.url, url, {
+        method: 'PATCH',
+        body: JSON.stringify({ track: { encoded: encodedPlayable }, position: 0 }),
+      });
+      expect(first.status).toBe(200);
+      await waitFor(() => producer.frames.length >= 1, 'first track frame');
+      expect(seekCalls).toEqual([]);
+      expect(playCalls).toEqual([0]);
+
+      // Replace with track B carrying position: must not seek track A; offset goes to track B.
+      const second = await httpReq(handle.url, url, {
+        method: 'PATCH',
+        body: JSON.stringify({ track: { encoded: encodedPlayable }, position: 1234 }),
+      });
+      expect(second.status).toBe(200);
+      expect(seekCalls).toEqual([]);
+      expect(playCalls).toEqual([0, 1234]);
+      expect(player.isPlaying()).toBe(true);
+
+      // A PATCH without a new track applies position as a seek to the active track.
+      const seekPatch = await httpReq(handle.url, url, {
+        method: 'PATCH',
+        body: JSON.stringify({ position: 500 }),
+      });
+      expect(seekPatch.status).toBe(200);
+      expect(seekCalls).toEqual([500]);
+
+      // A stop PATCH ignores a stray position (no seek on the outgoing track).
+      const stopPatch = await httpReq(handle.url, url, {
+        method: 'PATCH',
+        body: JSON.stringify({ track: { encoded: null }, position: 777 }),
+      });
+      expect(stopPatch.status).toBe(200);
+      expect((stopPatch.json() as { track: unknown }).track).toBeNull();
+      expect(seekCalls).toEqual([500]);
+    } finally {
+      await handle.close();
+      await engine.close();
+    }
+  });
 });
 
 // ===========================================================================

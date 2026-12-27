@@ -354,16 +354,9 @@ async function handlePlayerPatch(
   if (typeof patch['paused'] === 'boolean') {
     player.setPaused(patch['paused']);
   }
-  const positionRaw = asU64(patch['position']);
-  if (positionRaw !== null) {
-    try {
-      player.seekMs(positionRaw);
-    } catch {
-      // no active track to seek
-    }
-  }
 
-  // Track stop / start.
+  // Track stop / start shape. `position` is a start offset for a newly supplied track, and only
+  // a seek against the current track when the PATCH does not carry a replacement/stop.
   const trackObj = isRecord(patch['track']) ? patch['track'] : null;
   const trackEncoded = trackObj !== null ? trackObj['encoded'] : undefined;
   const stopRequested =
@@ -372,22 +365,33 @@ async function handlePlayerPatch(
       trackEncoded === null) ||
     (Object.prototype.hasOwnProperty.call(patch, 'encodedTrack') &&
       patch['encodedTrack'] === null);
+  const encodedCandidate =
+    typeof trackEncoded === 'string'
+      ? trackEncoded
+      : typeof patch['encodedTrack'] === 'string'
+        ? (patch['encodedTrack'] as string)
+        : null;
+  const identifierCandidate =
+    trackObj !== null && typeof trackObj['identifier'] === 'string'
+      ? (trackObj['identifier'] as string)
+      : typeof patch['identifier'] === 'string'
+        ? (patch['identifier'] as string)
+        : null;
+  const hasNewTrack =
+    !stopRequested && (encodedCandidate !== null || identifierCandidate !== null);
+
+  const positionRaw = asU64(patch['position']);
+  if (positionRaw !== null && !hasNewTrack && !stopRequested) {
+    try {
+      player.seekMs(positionRaw);
+    } catch {
+      // no active track to seek
+    }
+  }
 
   if (stopRequested) {
     await player.stop();
   } else {
-    const encodedCandidate =
-      typeof trackEncoded === 'string'
-        ? trackEncoded
-        : typeof patch['encodedTrack'] === 'string'
-          ? (patch['encodedTrack'] as string)
-          : null;
-    const identifierCandidate =
-      trackObj !== null && typeof trackObj['identifier'] === 'string'
-        ? (trackObj['identifier'] as string)
-        : typeof patch['identifier'] === 'string'
-          ? (patch['identifier'] as string)
-          : null;
     const startPos = positionRaw;
 
     const resolved = await resolvePatchTrack(

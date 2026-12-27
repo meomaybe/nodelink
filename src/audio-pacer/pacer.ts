@@ -184,9 +184,8 @@ export class AudioPacerHandle {
     const shared = this.shared;
     if (shared.flush) {
       shared.flush = false;
-      this.ring.clear();
-      shared.bufferedFrames = 0;
-      shared.audioFramesSent = 0;
+      // The ring/counters were already cleared synchronously in `flush()`. Do not clear them
+      // again here: frames pushed after `flush()` but before this tick belong to the new track.
       if (this.activeAudio) {
         this.activeAudio = false;
         this.silenceRemaining = TRAILING_SILENCE_FRAMES;
@@ -316,9 +315,15 @@ export class AudioPacerHandle {
     return this.shared.speaking;
   }
 
-  /** Signals the pacer loop to drain all buffered frames safely on its own tick. */
+  /**
+   * Drops all currently buffered frames immediately. The pacer tick still observes the flush
+   * to stop the "speaking" state cleanly, but frames pushed after this call are preserved.
+   */
   flush(): void {
     this.shared.flush = true;
+    this.ring.clear();
+    this.shared.bufferedFrames = 0;
+    this.shared.audioFramesSent = 0;
   }
 
   setDaveEncryptor(encryptor: DaveEncryptor): void {

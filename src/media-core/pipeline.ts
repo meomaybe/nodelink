@@ -539,6 +539,8 @@ export class MediaPipelineHandle {
 /** Return value of `spawnTrackPipelineReusable`. */
 export interface ReusablePipelineHandle {
   telemetry: PipelineTelemetry;
+  /** Decoded frames still buffered outside the pacer ring (worker bridge), when applicable. */
+  pendingFrames?(): number;
   wait(): Promise<void>;
 }
 

@@ -53,11 +53,16 @@ export interface WorkerPipelineOptions {
   /** Stable worker name for debugging/benchmarks. */
   name?: string;
   /**
-   * Upper bound on concurrently busy pipeline workers in the shared pool. Idle workers are
-   * kept warm and unref'd; defaults to `clamp(availableParallelism() - 1, 1, 4)`.
+   * Number of idle pipeline workers kept warm in the shared pool (defaults to
+   * `clamp(availableParallelism() - 1, 1, 4)`). Concurrent jobs are still allowed to grow
+   * beyond this with overflow workers up to a generous hard cap, so one busy track can never
+   * starve another player on a 1-vCPU host.
    */
   maxWorkers?: number;
 }
+
+/** Absolute ceiling on concurrently allocated pipeline workers (idle + busy). */
+const MAX_PIPELINE_WORKERS = 32;
 
 function readFilters(watch: FilterWatch): FilterState {
   if (typeof watch === 'function') return watch();
@@ -200,13 +205,16 @@ class PipelineWorkerPool {
   private readonly idle: PoolWorker[] = [];
   private readonly all = new Set<PoolWorker>();
   private readonly waiters: Array<(pw: PoolWorker) => void> = [];
+  private readonly hardMaxWorkers: number;
   private nextJobId = 1;
 
   constructor(
     private readonly entry: ResolvedWorkerEntry,
     readonly maxWorkers: number,
     private readonly workerName: string,
-  ) {}
+  ) {
+    this.hardMaxWorkers = Math.max(maxWorkers, MAX_PIPELINE_WORKERS);
+  }
 
   allocJobId(): number {
     return this.nextJobId++;
@@ -259,28 +267,51 @@ class PipelineWorkerPool {
     failure?.(err);
   }
 
+  private checkout(pw: PoolWorker): PoolWorker {
+    pw.busy = true;
+    pw.worker.ref();
+    return pw;
+  }
+
+  private terminateWorker(pw: PoolWorker): void {
+    try {
+      void pw.worker.terminate().catch(() => undefined);
+    } catch {
+      // ignore
+    }
+  }
+
   private pumpWaiters(): void {
-    while (this.waiters.length > 0 && (this.idle.length > 0 || this.all.size < this.maxWorkers)) {
+    while (this.waiters.length > 0) {
+      let pw = this.idle.pop();
+      if (pw === undefined) {
+        if (this.all.size >= this.hardMaxWorkers) break;
+        pw = this.spawnWorker();
+      }
       const resolve = this.waiters.shift()!;
-      const pw = this.idle.pop() ?? this.spawnWorker();
-      pw.busy = true;
-      pw.worker.ref();
-      resolve(pw);
+      resolve(this.checkout(pw));
+    }
+  }
+
+  private trimIdle(): void {
+    while (this.idle.length > this.maxWorkers) {
+      const pw = this.idle.shift()!;
+      if (pw.dead) continue;
+      pw.dead = true;
+      this.all.delete(pw);
+      this.terminateWorker(pw);
     }
   }
 
   acquire(): Promise<PoolWorker> {
-    if (this.idle.length > 0) {
-      const pw = this.idle.pop()!;
-      pw.busy = true;
-      pw.worker.ref();
-      return Promise.resolve(pw);
+    const idleWorker = this.idle.pop();
+    if (idleWorker !== undefined) {
+      return Promise.resolve(this.checkout(idleWorker));
     }
-    if (this.all.size < this.maxWorkers) {
-      const pw = this.spawnWorker();
-      pw.busy = true;
-      pw.worker.ref();
-      return Promise.resolve(pw);
+    // Grow beyond the warm-retention target when jobs overlap; on a 1-vCPU host the
+    // default retention is 1, but a second player must never queue behind a busy track.
+    if (this.all.size < this.hardMaxWorkers) {
+      return Promise.resolve(this.checkout(this.spawnWorker()));
     }
     return new Promise<PoolWorker>((resolve) => {
       this.waiters.push(resolve);
@@ -295,12 +326,8 @@ class PipelineWorkerPool {
       if (!pw.dead) {
         pw.dead = true;
         this.all.delete(pw);
-        try {
-          void pw.worker.terminate().catch(() => undefined);
-        } catch {
-          // ignore
-        }
         pw.busy = false;
+        this.terminateWorker(pw);
         this.pumpWaiters();
       }
       return;
@@ -308,13 +335,12 @@ class PipelineWorkerPool {
     pw.busy = false;
     if (this.waiters.length > 0) {
       const resolve = this.waiters.shift()!;
-      pw.busy = true;
-      pw.worker.ref();
-      resolve(pw);
+      resolve(this.checkout(pw));
       return;
     }
     pw.worker.unref();
     this.idle.push(pw);
+    this.trimIdle();
   }
 }
 
@@ -329,7 +355,7 @@ function getPool(entry: ResolvedWorkerEntry, options: WorkerPipelineOptions): Pi
       options.maxWorkers ?? Math.max(1, Math.min(4, availableParallelism() - 1)),
     ),
   );
-  const key = `${entry.path}|${(entry.execArgv ?? []).join(' ')}`;
+  const key = `${entry.path}|${(entry.execArgv ?? []).join(' ')}|${maxWorkers}`;
   if (sharedPool === null || sharedPoolKey !== key) {
     sharedPool = new PipelineWorkerPool(entry, maxWorkers, options.name ?? 'nodelink-pipeline');
     sharedPoolKey = key;
@@ -386,6 +412,7 @@ export function spawnTrackPipelineWorker(
 
   const pending: OpusFrame[] = [];
   let settled = false;
+  let workerDone = false;
   let activeWorker: PoolWorker | null = null;
   let resolveOutcome!: (err: unknown) => void;
   const outcome = new Promise<unknown>((resolve) => {
@@ -458,6 +485,14 @@ export function spawnTrackPipelineWorker(
       pending.shift();
       sendToWorker({ type: 'ack', jobId });
     }
+    if (telemetry.isStopped() && pending.length > 0) {
+      pending.length = 0;
+    }
+    // `done` can arrive while the last batch of frames is still waiting for pacer-ring
+    // space in `pending`. Do not settle until every decoded frame has reached the ring.
+    if (!settled && workerDone && pending.length === 0) {
+      finish(null, false);
+    }
   }
 
   const stopTimers = (): void => {
@@ -500,7 +535,8 @@ export function spawnTrackPipelineWorker(
     if (raw.type === 'done') {
       telemetry._setMode(raw.mode);
       telemetry._setPositionMs(raw.positionMs);
-      finish(null, false);
+      workerDone = true;
+      pump();
       return;
     }
     if (raw.type === 'error') {
@@ -572,6 +608,7 @@ export function spawnTrackPipelineWorker(
 
   return {
     telemetry: telemetry as unknown as PipelineTelemetry,
+    pendingFrames: () => pending.length,
     wait: () =>
       outcome.then((err) => {
         if (err !== null) throw err;

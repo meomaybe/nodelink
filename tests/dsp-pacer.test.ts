@@ -771,6 +771,48 @@ describe('audio-pacer ring & pacer', () => {
     }
   });
 
+  it('flush_clears_the_ring_synchronously_and_preserves_frames_pushed_after_flush', async () => {
+    const rx = await bindRx();
+    const received: Uint8Array[] = [];
+    rx.socket.on('message', (msg) => {
+      received.push(new Uint8Array(msg.buffer, msg.byteOffset, msg.byteLength));
+    });
+    const key = new Uint8Array(32).fill(0x33);
+    const pacer = AudioPacer.spawnWithNewSocket(
+      makeConfig(rx.port, 77, 0x33, 'aead_xchacha20_poly1305_rtpsize'),
+    );
+    try {
+      pacer.setPaused(true);
+      pacer.pushFrame(opusFrameNew(new Uint8Array([0x01]), 20));
+      pacer.pushFrame(opusFrameNew(new Uint8Array([0x02]), 20));
+      expect(pacer.bufferedFrames()).toBe(2);
+
+      pacer.flush();
+      // Synchronous drop: the old two frames are gone before the next pacer tick.
+      expect(pacer.bufferedFrames()).toBe(0);
+
+      // A frame pushed after flush (but before the next tick) must survive that tick.
+      pacer.pushFrame(opusFrameNew(new Uint8Array([0x09, 0x08]), 20));
+      expect(pacer.bufferedFrames()).toBe(1);
+      await sleep(35);
+      expect(pacer.bufferedFrames()).toBe(1);
+
+      pacer.setPaused(false);
+      await pollUntil(() => received.length >= 6, 2000, 5);
+      const payloads = received.map((pkt) =>
+        Array.from(decryptRtpPacket(pkt, key, 'aead_xchacha20_poly1305_rtpsize').payload),
+      );
+      const silence = Array.from(OPUS_SILENCE_BYTES);
+      // Only the post-flush frame was transmitted (followed by the 5 trailing silence frames);
+      // no stale frame leaked through.
+      expect(payloads[0]).toEqual([0x09, 0x08]);
+      expect(payloads.slice(1)).toEqual([silence, silence, silence, silence, silence]);
+    } finally {
+      pacer.stop();
+      rx.socket.close();
+    }
+  });
+
   it('flush_drains_ring_buffer_and_dave_encryptor_transforms_non_silence', async () => {
     const rx = await bindRx();
     const received: Uint8Array[] = [];

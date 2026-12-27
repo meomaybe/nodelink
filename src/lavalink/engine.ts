@@ -1,6 +1,6 @@
 import { performance } from 'node:perf_hooks';
 import type { RingProducer } from '../audio-pacer/index.js';
-import type { OpusFrame } from '../core-types/audio.js';
+import { FRAME_DURATION_MS, type OpusFrame } from '../core-types/audio.js';
 import { EngineError, errorMessage } from '../core-types/error.js';
 import {
   cloneFilterState,
@@ -779,6 +779,7 @@ export class ManagedPlayer {
   private current: { encoded: string; resolved: ResolvedTrack } | null = null;
   private telemetry: PipelineTelemetry | null = null;
   private supervisor: Promise<void> | null = null;
+  private pendingFramesGetter: (() => number) | null = null;
   private generationCounter = 0;
   private readonly eventBus: EngineEventBus;
   private readonly metrics: MetricsRegistry;
@@ -898,20 +899,40 @@ export class ManagedPlayer {
   }
 
   isPlaying(): boolean {
-    return (
-      this.current !== null &&
-      this.telemetry !== null &&
-      !this.telemetry.isFinished() &&
-      !this.telemetry.isStopped()
-    );
+    // `telemetry.isFinished()` turns true as soon as the pipeline reaches EOF, while the pacer
+    // may still be playing several seconds of buffered audio. `current` is cleared only when
+    // the terminal event is emitted, so keep reporting playing throughout that tail drain.
+    return this.current !== null && this.telemetry !== null && !this.telemetry.isStopped();
   }
 
   isPaused(): boolean {
     return this.telemetry?.isPaused() ?? false;
   }
 
+  /**
+   * Audible playback position: produced position minus frames still queued in the pacer ring
+   * (and worker-bridge pending buffer), clamped at zero. Falls back to the produced position
+   * when the voice client does not expose real pacer telemetry.
+   */
   positionMs(): number {
-    return this.telemetry?.positionMs() ?? 0;
+    const produced = this.telemetry?.positionMs() ?? 0;
+    if (produced <= 0) return 0;
+    const vt = this.voice?.telemetry() as
+      | (Partial<VoiceTelemetry> & { playerStats?: unknown })
+      | null
+      | undefined;
+    if (
+      vt === null ||
+      vt === undefined ||
+      typeof vt.bufferedFrames !== 'number' ||
+      typeof vt.ringCapacity !== 'number' ||
+      vt.ringCapacity <= 0
+    ) {
+      return produced;
+    }
+    const buffered = Math.max(0, vt.bufferedFrames);
+    const pending = Math.max(0, this.pendingFramesGetter?.() ?? 0);
+    return Math.max(0, produced - (buffered + pending) * FRAME_DURATION_MS);
   }
 
   setPaused(paused: boolean): boolean {
@@ -951,7 +972,12 @@ export class ManagedPlayer {
   }
 
   seekMs(targetMs: number): void {
-    if (this.telemetry === null) {
+    if (
+      this.current === null ||
+      this.telemetry === null ||
+      this.telemetry.isFinished() ||
+      this.telemetry.isStopped()
+    ) {
       throw EngineError.invalidState('no active track to seek');
     }
     const target = Math.max(0, Math.trunc(targetMs));
@@ -1055,6 +1081,9 @@ export class ManagedPlayer {
     if (initialPositionMs !== null && initialPositionMs > 0) {
       telemetry.seekToMs(initialPositionMs);
     }
+    const pendingFramesGetter = reusable.pendingFrames
+      ? () => reusable.pendingFrames!()
+      : null;
 
     const eventBus = this.eventBus;
     const targetUserId = this.targetUserId;
@@ -1070,9 +1099,51 @@ export class ManagedPlayer {
       } catch (e) {
         err = e;
       }
+      if (telForSup.isStopped()) {
+        // Replaced/stopped: return the producer handle to the active pacer (no-op when replaced).
+        voice.replaceAudioProducer(producer);
+        return;
+      }
+      if (err === null) {
+        // Natural EOF: the pipeline has produced the last frame, but the pacer ring can still
+        // hold up to ~5s of audio. Wait for the tail to become audible before emitting
+        // TrackEnd, otherwise the next PATCH/flush cuts the end of the track.
+        // Gated on real pacer telemetry so voice fakes without pacer counters keep legacy timing.
+        const vt = voice.telemetry() as Partial<VoiceTelemetry> | null | undefined;
+        const hasPacerTelemetry =
+          vt !== null &&
+          vt !== undefined &&
+          typeof vt.bufferedFrames === 'number' &&
+          typeof vt.ringCapacity === 'number' &&
+          vt.ringCapacity > 0;
+        if (hasPacerTelemetry) {
+          const ringCapacity = vt.ringCapacity as number;
+          while (!telForSup.isStopped() && producer.slots() < ringCapacity) {
+            const nowVt = voice.telemetry() as Partial<VoiceTelemetry> | null | undefined;
+            const buffered =
+              typeof nowVt?.bufferedFrames === 'number' ? nowVt.bufferedFrames : 0;
+            // Also bail out if the pacer was replaced/flushed underneath the old ring.
+            if (buffered <= 0) break;
+            await new Promise<void>((resolve) => {
+              const t = setTimeout(resolve, 20);
+              t.unref?.();
+            });
+          }
+        }
+        if (telForSup.isStopped()) {
+          voice.replaceAudioProducer(producer);
+          return;
+        }
+      }
       // Return the producer handle to the active pacer (a no-op when the pacer was replaced).
       voice.replaceAudioProducer(producer);
-      if (telForSup.isStopped()) return;
+      if (this.telemetry === telForSup) {
+        // Clear active state BEFORE emitting terminal events so a re-entrant handler (e.g.
+        // autoplay calling playResolved from TrackEnd) cannot trigger a duplicate `replaced`.
+        this.current = null;
+        this.supervisor = null;
+        this.pendingFramesGetter = null;
+      }
       if (err === null) {
         eventBus.emit(
           {
@@ -1125,6 +1196,7 @@ export class ManagedPlayer {
     this.current = { encoded, resolved };
     this.telemetry = telemetry;
     this.supervisor = supervisor;
+    this.pendingFramesGetter = pendingFramesGetter;
     this.stuckLastPosMs = initialPositionMs ?? 0;
     this.stuckLastProgressAt = performance.now();
     this.stuckEmitted = false;
@@ -1139,6 +1211,7 @@ export class ManagedPlayer {
       this.telemetry.stop();
       this.telemetry = null;
     }
+    this.pendingFramesGetter = null;
     if (this.supervisor !== null) {
       const sup = this.supervisor;
       this.supervisor = null;

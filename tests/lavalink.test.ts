@@ -255,6 +255,33 @@ class FakeVoice {
   }
 }
 
+/**
+ * Fake voice that exposes real-pacer-shaped telemetry. The test drains the producer manually
+ * to simulate the 20ms UDP pacer consuming buffered frames.
+ */
+class PacerFakeVoice extends FakeVoice {
+  constructor(private readonly ring: FakeProducer | null) {
+    super(ring);
+  }
+
+  override flush(): void {
+    super.flush();
+    this.ring?.frames.splice(0, this.ring.frames.length);
+  }
+
+  override telemetry(): {
+    playerStats: typeof this.stats;
+    bufferedFrames: number;
+    ringCapacity: number;
+  } {
+    return {
+      playerStats: { ...this.stats },
+      bufferedFrames: this.ring?.frames.length ?? 0,
+      ringCapacity: this.ring?.capacity ?? 256,
+    };
+  }
+}
+
 function attachFakeVoice(
   engine: NodeLinkEngine,
   guildId: string,
@@ -1328,9 +1355,11 @@ describe('NodeLinkEngine playback with fake voice', () => {
       const events3 = captureEvents(engine);
       await p3.playResolved(shortTrack);
       await waitFor(() => eventsOfKind(events3, 'TrackEnd').length > 0, 'short track finish');
-      // Finished track keeps `current`, destroy emits cleanup TrackEnd.
+      // Natural finish clears the active track, so destroy must not emit a duplicate TrackEnd.
+      const endsBeforeDestroy = eventsOfKind(events3, 'TrackEnd').length;
       await p3.destroy();
-      expect(eventsOfKind(events3, 'TrackEnd').at(-1)!.reason).toBe('cleanup');
+      expect(eventsOfKind(events3, 'TrackEnd')).toHaveLength(endsBeforeDestroy);
+      expect(eventsOfKind(events3, 'TrackEnd').at(-1)!.reason).toBe('finished');
       expect(fake3.disconnectCount).toBe(1);
       expect(p3.isVoiceReady()).toBe(false);
     } finally {
@@ -1571,7 +1600,8 @@ describe('NodeLinkEngine playback with fake voice', () => {
         endpoint: 'wss://voice.example',
         sessionId: 'sess-9',
       });
-      expect(snapA.track.info.title).toBe('short');
+      // Natural finish clears the active track from the player snapshot.
+      expect(snapA.track).toBeNull();
       expect(fakeA.waitReadyCalls).toEqual([]); // fake already Ready
 
       // (2) Encoded track string -> decodeTrack -> resolveTrack.
@@ -1584,7 +1614,7 @@ describe('NodeLinkEngine playback with fake voice', () => {
         () => eventsOfKind(events, 'TrackEnd').some((e) => e.guildId === '3002' && e.reason === 'finished'),
         'encoded play finished',
       );
-      expect(engine.getPlayerSnapshot('3002')!['track']).not.toBeNull();
+      expect(engine.getPlayerSnapshot('3002')!['track']).toBeNull();
 
       // (3) TrackInfo object -> resolveTrack.
       attachFakeVoice(engine, '3003', new FakeVoice(new FakeProducer(64)));
@@ -1605,6 +1635,96 @@ describe('NodeLinkEngine playback with fake voice', () => {
       await expect(engine.play('3005', '   ')).rejects.toThrow(
         'track query resolved to no playable track',
       );
+    } finally {
+      await engine.close();
+    }
+  });
+
+  it('waits for the pacer ring to drain before TrackEnd finished and reports audible position', async () => {
+    const engine = new NodeLinkEngine({ sourceEngine: CompositeSourceEngine.newUnrestricted() });
+    try {
+      const player = engine.getOrCreatePlayer('3101');
+      const producer = new FakeProducer(8);
+      const fake = new PacerFakeVoice(producer);
+      attachFakeVoice(engine, '3101', fake);
+      const events = captureEvents(engine);
+      const track = await loadLocalTrack(engine, wavShortPath); // 5 frames = 100ms
+
+      await player.playResolved(track);
+      await waitFor(
+        () => player.pipelineTelemetry()?.isFinished() === true,
+        'pipeline produced all frames',
+      );
+      expect(producer.frames).toHaveLength(5);
+      // Pipeline EOF, but all 5 frames are still buffered in the pacer ring.
+      await sleep(40);
+      expect(eventsOfKind(events, 'TrackEnd')).toHaveLength(0);
+      expect(player.isPlaying()).toBe(true);
+      expect(player.positionMs()).toBe(0);
+
+      // Simulate the pacer transmitting 2 frames (40ms of audible audio).
+      producer.drain(2);
+      expect(player.positionMs()).toBe(40);
+      await sleep(40);
+      expect(eventsOfKind(events, 'TrackEnd')).toHaveLength(0);
+      expect(player.isPlaying()).toBe(true);
+
+      // Drain the remaining 3 frames -> audible position reaches 100ms -> TrackEnd finished.
+      producer.drain(3);
+      await waitFor(() => eventsOfKind(events, 'TrackEnd').length === 1, 'TrackEnd after drain');
+      expect(eventsOfKind(events, 'TrackEnd')[0]!.reason).toBe('finished');
+      expect(player.isPlaying()).toBe(false);
+      expect(player.positionMs()).toBe(100);
+      expect(fake.replaceCount).toBe(1);
+
+      // Finished state was cleared: replaying/stopping must not emit a stale `replaced`.
+      await player.playResolved(track);
+      await waitFor(
+        () => player.pipelineTelemetry()?.isFinished() === true,
+        'second pipeline finish',
+      );
+      producer.drain();
+      await waitFor(() => eventsOfKind(events, 'TrackEnd').length === 2, 'second TrackEnd');
+      await player.stop();
+      await player.destroy();
+      expect(eventsOfKind(events, 'TrackEnd').map((e) => e.reason)).toEqual([
+        'finished',
+        'finished',
+      ]);
+    } finally {
+      await engine.close();
+    }
+  });
+
+  it('replaces a finished-but-still-draining track promptly instead of waiting for the tail', async () => {
+    const engine = new NodeLinkEngine({ sourceEngine: CompositeSourceEngine.newUnrestricted() });
+    try {
+      const player = engine.getOrCreatePlayer('3102');
+      const producer = new FakeProducer(8);
+      const fake = new PacerFakeVoice(producer);
+      attachFakeVoice(engine, '3102', fake);
+      const events = captureEvents(engine);
+      const track = await loadLocalTrack(engine, wavShortPath);
+
+      await player.playResolved(track);
+      await waitFor(
+        () => player.pipelineTelemetry()?.isFinished() === true,
+        'first pipeline produced all frames',
+      );
+      expect(player.isPlaying()).toBe(true);
+      expect(producer.frames).toHaveLength(5);
+
+      const startedAt = Date.now();
+      await player.playResolved(track);
+      expect(Date.now() - startedAt).toBeLessThan(1000);
+      // Old tail was flushed, old track ended as replaced, and the new track started.
+      expect(eventsOfKind(events, 'TrackEnd')[0]!.reason).toBe('replaced');
+      expect(eventsOfKind(events, 'TrackStart')).toHaveLength(2);
+      expect(player.isPlaying()).toBe(true);
+      expect(player.pipelineTelemetry()?.isFinished()).toBe(false);
+
+      await player.stop();
+      expect(eventsOfKind(events, 'TrackEnd').at(-1)!.reason).toBe('stopped');
     } finally {
       await engine.close();
     }

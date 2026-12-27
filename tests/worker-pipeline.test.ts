@@ -173,6 +173,30 @@ class FakeVoice {
   }
 }
 
+/** Fake voice exposing pacer-shaped telemetry; tests drain the ring manually. */
+class PacerFakeVoice extends FakeVoice {
+  constructor(private readonly ring: FakeProducer | null) {
+    super(ring);
+  }
+
+  override flush(): void {
+    super.flush();
+    this.ring?.frames.splice(0, this.ring.frames.length);
+  }
+
+  override telemetry(): {
+    playerStats: { bufferHealthPct: number; pacerJitterUs: number; packetsSent: number; packetsLost: number };
+    bufferedFrames: number;
+    ringCapacity: number;
+  } {
+    return {
+      playerStats: { bufferHealthPct: 50, pacerJitterUs: 10, packetsSent: 3, packetsLost: 0 },
+      bufferedFrames: this.ring?.frames.length ?? 0,
+      ringCapacity: this.ring?.capacity ?? 256,
+    };
+  }
+}
+
 function attachFakeVoice(engine: NodeLinkEngine, guildId: string, fake: FakeVoice): ManagedPlayer {
   const player = engine.getOrCreatePlayer(guildId);
   const inject = (): void => {
@@ -414,6 +438,111 @@ describe('worker-thread media pipeline', () => {
       await inline.close();
     }
   });
+
+  it('runs a second job on an overflow worker when maxWorkers is 1 (no starvation)', async () => {
+    const trackInfo = makeTrackInfo({
+      identifier: wavLongPath,
+      title: 'long',
+      author: 'Local File',
+      source: TrackSource.Local,
+      uri: `file:///${wavLongPath.replace(/\\/g, '/')}`,
+    });
+    const track: ResolvedTrack = {
+      info: trackInfo,
+      streamUrl: wavLongPath,
+      headers: {},
+      isOpusPassthrough: false,
+      containerHint: 'wav',
+      client: null,
+      sabr: null,
+    };
+
+    let releaseFirst = false;
+    const firstFrames: OpusFrame[] = [];
+    const first = spawnTrackPipelineWorker(
+      track,
+      {
+        tryPush(frame: OpusFrame): boolean {
+          if (firstFrames.length === 0 || releaseFirst) {
+            firstFrames.push(frame);
+            return true;
+          }
+          return false;
+        },
+      },
+      () => defaultFilterState(),
+      { maxWorkers: 1, maxInFlight: 2 },
+    );
+    await waitFor(() => firstFrames.length === 1, 'first job started and blocked on sink');
+
+    const secondFrames: OpusFrame[] = [];
+    const second = spawnTrackPipelineWorker(
+      track,
+      {
+        tryPush(frame: OpusFrame): boolean {
+          secondFrames.push(frame);
+          return true;
+        },
+      },
+      () => defaultFilterState(),
+      { maxWorkers: 1, maxInFlight: 4 },
+    );
+    await Promise.race([
+      second.wait(),
+      sleep(8000).then(() => {
+        throw new Error('second job starved behind the busy worker');
+      }),
+    ]);
+    expect(secondFrames).toHaveLength(30);
+
+    let firstSettled = false;
+    void first.wait().then(() => {
+      firstSettled = true;
+    });
+    await sleep(30);
+    expect(firstSettled).toBe(false);
+
+    releaseFirst = true;
+    await first.wait();
+    expect(firstFrames).toHaveLength(30);
+  }, 20_000);
+
+  it('delivers pending worker frames on done and waits for the pacer ring to drain', async () => {
+    const engine = new NodeLinkEngine({
+      sourceEngine: CompositeSourceEngine.newUnrestricted(),
+      pipelineWorker: true,
+    });
+    try {
+      const events: RustlinkEvent[] = [];
+      engine.on((e) => events.push(e));
+      const producer = new FakeProducer(1);
+      const fake = new PacerFakeVoice(producer);
+      const player = attachFakeVoice(engine, '9010', fake);
+
+      await engine.play('9010', wavLongPath); // 30 frames = 600ms
+      let played = 0;
+      const deadline = Date.now() + 15_000;
+      while (
+        !events.some((e) => e.kind === 'TrackEnd' && e.guildId === '9010') &&
+        Date.now() < deadline
+      ) {
+        if (producer.frames.length > 0) {
+          played += 1;
+          producer.drain(1);
+        }
+        await sleep(15);
+      }
+      expect(played).toBe(30);
+      const ends = events.filter((e) => e.kind === 'TrackEnd' && e.guildId === '9010');
+      expect(ends).toHaveLength(1);
+      expect(ends[0]!.kind === 'TrackEnd' ? ends[0]!.reason : null).toBe('finished');
+      expect(player.isPlaying()).toBe(false);
+      expect(player.positionMs()).toBe(600);
+      expect(player.pipelineTelemetry()?.isFinished()).toBe(true);
+    } finally {
+      await engine.close();
+    }
+  }, 30_000);
 
   it('passes a main-thread speculative byte-0 prefetch to the worker without re-fetching', async () => {
     const payload = buildWavStereo16(48_000, 4_800, 440); // 0.1s -> 5 frames
