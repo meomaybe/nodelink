@@ -190,6 +190,55 @@ describe('media-core: opus codec', () => {
       dec.dispose();
     }
   });
+
+  it('preserves the waveform through DSP encode/decode (not noise)', () => {
+    // Regression test: opusscript's `encode(buffer, frameSize)` expects a byte-oriented
+    // buffer; passing an Int16Array forwarded the wrong byte length and produced full-scale
+    // static. Frame counts and RMS alone did not catch it, so correlate against the input.
+    const enc = new OpusScriptEncoder(SAMPLE_RATE_HZ, CHANNELS);
+    const dec = new OpusScriptDecoder(SAMPLE_RATE_HZ, CHANNELS);
+    try {
+      const freq = 440;
+      const amp = 0.25;
+      const frameCount = 12;
+      let outL = new Float32Array(SAMPLES_PER_CHANNEL);
+      for (let i = 0; i < frameCount; i++) {
+        const encoded = enc.encode(sinePcmFrame(freq, amp, i));
+        const decoded = dec.decode(encoded.data);
+        expect(decoded.framesPerChannel()).toBe(SAMPLES_PER_CHANNEL);
+        outL = new Float32Array(SAMPLES_PER_CHANNEL);
+        for (let j = 0; j < SAMPLES_PER_CHANNEL; j++) outL[j] = decoded.samples[j * 2]!;
+      }
+
+      // Opus adds codec delay; align the decoded final frame against the continuous sine.
+      const offset = (frameCount - 1) * SAMPLES_PER_CHANNEL;
+      let bestCorr = -Infinity;
+      for (let lag = 0; lag <= 700; lag++) {
+        let dot = 0;
+        let refEnergy = 0;
+        let outEnergy = 0;
+        for (let j = 0; j < SAMPLES_PER_CHANNEL; j++) {
+          const ref =
+            amp * Math.sin((2 * Math.PI * freq * (offset + j - lag)) / SAMPLE_RATE_HZ);
+          const x = outL[j]!;
+          dot += ref * x;
+          refEnergy += ref * ref;
+          outEnergy += x * x;
+        }
+        const corr = dot / Math.sqrt((refEnergy || 1) * (outEnergy || 1));
+        if (corr > bestCorr) bestCorr = corr;
+      }
+      expect(bestCorr).toBeGreaterThan(0.97);
+
+      const expectedRms = amp * Math.SQRT1_2;
+      const outRms = rms(outL);
+      expect(outRms).toBeGreaterThan(expectedRms * 0.85);
+      expect(outRms).toBeLessThan(expectedRms * 1.15);
+    } finally {
+      enc.dispose();
+      dec.dispose();
+    }
+  });
 });
 
 // ---------------------------------------------------------------------------

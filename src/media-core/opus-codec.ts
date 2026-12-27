@@ -9,7 +9,7 @@ const DEFAULT_BITRATE_BPS = 128_000;
 
 // opusscript is CommonJS; load lazily so consumers that only use passthrough never pay init cost.
 interface OpusScriptInstance {
-  encode(input: Int16Array | Buffer, frameSize: number): Buffer;
+  encode(input: Buffer | Uint8Array, frameSize: number): Buffer;
   decode(input: Uint8Array | Buffer): Buffer;
   setBitrate(bitrate: number): void;
   encoderCTL(ctl: number, arg: number): void;
@@ -231,9 +231,13 @@ export class OpusScriptEncoder implements AudioEncoder {
     }
     const frameSize = input.framesPerChannel();
     const pcm16 = floatToInt16(input.samples);
+    // opusscript's native `encode(buffer, frameSize)` expects a byte-oriented buffer
+    // (Node `Buffer`/`Uint8Array`) whose element count is the PCM byte length; passing an
+    // `Int16Array` forwards half the byte length and produces garbled Opus packets.
+    const pcmBytes = Buffer.from(pcm16.buffer, pcm16.byteOffset, pcm16.byteLength);
     let encoded: Buffer;
     try {
-      encoded = this.inner.encode(pcm16, frameSize);
+      encoded = this.inner.encode(pcmBytes, frameSize);
     } catch (err) {
       throw EngineError.codec(`opus encode failed: ${String(err)}`);
     }
