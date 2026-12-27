@@ -1,0 +1,217 @@
+﻿339: #[test]
+361: #[test]
+373: #[test]
+400: #[test]
+422: #[test]
+446: #[test]
+277: fn buffered_after_push(capacity: usize, slots_before_push: usize) -> u64 {
+344: fn update_speaking(
+357: fn transmit_frame(
+394: fn pacer_loop(
+591: #[test]
+601: #[test]
+678: #[test]
+743: #[test]
+5: fn serialize_snowflake<S>(value: &u64, serializer: S) -> Result<S::Ok, S::Error>
+12: fn deserialize_snowflake<'de, D>(deserializer: D) -> Result<u64, D::Error>
+3: #[test]
+4: fn snowflake_roundtrip_string_and_u64() {
+19: #[test]
+20: fn voice_handshake_deserialize() {
+37: #[test]
+38: fn filter_passthrough_eligibility() {
+60: #[test]
+61: fn opus_and_pcm_frame_defaults() {
+162: #[test]
+177: #[test]
+214: #[test]
+287: #[test]
+317: #[test]
+354: #[test]
+393: #[test]
+414: #[test]
+907: fn extract_laced_frames(
+1012: fn read_exact_or_eof<R: Read>(reader: &mut R, buf: &mut [u8]) -> io::Result<bool> {
+1030: fn read_ebml_id<R: Read>(reader: &mut R) -> EngineResult<Option<(u32, usize)>> {
+1052: fn read_ebml_size<R: Read>(reader: &mut R) -> EngineResult<(u64, bool)> {
+1073: fn parse_vint_slice(data: &[u8]) -> Option<(u64, usize)> {
+1087: fn read_be_uint<R: Read>(reader: &mut R, len: usize) -> EngineResult<u64> {
+1100: fn skip_bytes<R: Read + Seek>(reader: &mut R, count: u64) -> io::Result<()> {
+1152: fn push_ogg_page(
+1184: fn ogg_crc32(data: &[u8]) -> u32 {
+54: fn worker_tx() -> &'static tokio_mpsc::UnboundedSender<WorkerCmd> {
+139: fn build_header_map(headers: &BTreeMap<String, String>) -> Result<HeaderMap, io::Error> {
+156: async fn handle_open(
+253: async fn handle_fetch_range(
+309: fn is_googlevideo_url(url: &str) -> bool {
+316: fn is_http_open_403(err: &EngineError) -> bool {
+320: fn parse_content_range_total(value: &str) -> Option<u64> {
+699: #[test]
+714: #[test]
+57: #[test]
+86: #[test]
+135: #[test]
+227: #[test]
+270: #[test]
+374: #[test]
+404: #[test]
+449: #[test]
+480: #[test]
+521: #[test]
+144: fn to_opus_channels(channels: u8) -> EngineResult<Channels> {
+112: fn encode_mode(mode: PipelineMode) -> u8 {
+120: fn decode_mode(val: u8) -> PipelineMode {
+189: fn annotate_client(client: Option<&str>, err: EngineError) -> EngineError {
+250: fn looks_like_opus_container(hint: Option<&str>, url: &str) -> bool {
+361: fn run_native_opus_pipeline(
+493: fn run_symphonia_pipeline(
+557: fn push_with_backpressure(
+399: fn fetch_next_sabr_turn(state: &mut SabrState) -> EngineResult<FetchResult> {
+683: fn parse_media_header(data: &[u8]) -> MediaHeaderInfo {
+731: fn build_headers(extra: &BTreeMap<String, String>) -> HeaderMap {
+744: fn base64_decode(s: &str) -> Vec<u8> {
+911: #[test]
+928: #[test]
+943: #[test]
+953: #[test]
+994: #[test]
+196: fn convert_to_stereo(interleaved: &[f32], src_channels: usize, out: &mut Vec<f32>) {
+565: fn cipher_cache_dir() -> PathBuf {
+569: fn unix_secs_now() -> u64 {
+576: fn read_disk_player_js(player_id: &str) -> Option<String> {
+581: fn load_disk_cached_min() -> Option<DiskMinCacheHit> {
+598: fn load_disk_cached_player() -> Option<DiskCacheHit> {
+613: fn save_disk_min_cache(player_id: &str, min_js: &str) {
+620: fn remove_disk_min_cache(player_id: &str) {
+624: fn save_disk_latest_meta(player_id: &str, player_url: &str, sts: u64) {
+655: fn is_js_ident_byte(b: u8) -> bool {
+659: fn extract_enclosing_fn_name(js: &str, marker_pos: usize, max_lookback: usize) -> Option<String> {
+676: fn extract_sig_fn_name(js: &str) -> Option<String> {
+713: fn parse_ident_before(s: &str, end: usize) -> Option<&str> {
+727: fn extract_n_hook(js: &str) -> Option<NHookKind> {
+791: fn find_split_empty_pair(snippet: &str, table_name: &str) -> Option<usize> {
+821: fn parse_xor_pair(expr: &str) -> Option<(&str, usize)> {
+834: fn build_instrumented_suffix(sig_name: Option<&str>, n_hook: Option<&NHookKind>) -> String {
+895: fn build_instrumented_pair(raw_js: &str) -> (Option<String>, Option<String>) {
+931: fn instrument_player_js(raw_js: &str) -> String {
+938: fn inject_suffix_full(raw_js: &str, suffix: &str) -> String {
+955: fn extract_minimal_cipher_js(raw_js: &str, seeds: &[String], suffix: &str) -> Option<String> {
+1048: fn is_regex_preceding_keyword(word: &str) -> bool {
+1067: fn split_top_level_chunks(body: &str) -> Vec<(usize, usize)> {
+1193: fn extract_chunk_def(slice: &str) -> Option<(&str, bool)> {
+1259: fn scan_idents<F>(slice: &str, mut cb: F)
+1283: fn extract_query_param(url: &str, key: &str) -> Option<String> {
+1295: fn upsert_query_param(url: &str, key: &str, value: &str) -> String {
+1323: fn percent_encode(s: &str) -> String {
+1335: fn percent_decode(s: &str) -> String {
+1353: fn hex_val(c: u8) -> Option<u8> {
+1366: #[test]
+1376: #[test]
+358: fn strip_file_scheme(input: &str) -> Option<&str> {
+369: fn is_explicit_local_path(trimmed: &str) -> bool {
+384: fn strip_windows_verbatim_prefix(path: &str) -> String {
+394: fn path_to_file_uri(path: &str) -> String {
+312: async fn resolve_hls_stream_with_policy(
+500: fn parse_hls_attributes(input: &str) -> BTreeMap<String, String> {
+649: fn integrity_token_ttl(estimated_secs: Option<u64>) -> Duration {
+664: fn base64_decode(s: &str) -> Vec<u8> {
+715: #[test]
+735: #[tokio::test]
+551: fn transcoding_score(t: &ScTranscoding) -> u8 {
+572: fn classify_transcoding(t: &ScTranscoding, stream_url: &str) -> (Option<String>, bool) {
+331: fn extract_artists(entity: &Value) -> Option<String> {
+349: fn extract_artwork(entity: &Value) -> Option<String> {
+72: fn is_disallowed_media_hostname(lower: &str) -> bool {
+80: fn url_host_for_check(url: &reqwest::Url) -> Option<String> {
+258: fn hex_upper(nibble: u8) -> char {
+316: fn hex_val(b: u8) -> Option<u8> {
+386: fn normalize_dot_segments(path: &str) -> String {
+1423: fn is_bot_check_response(json: &Value) -> bool {
+1440: fn title_needs_enrichment(title: &str) -> bool {
+1445: fn author_needs_enrichment(author: &str) -> bool {
+1450: fn metadata_needs_enrichment(info: &TrackInfo) -> bool {
+1456: fn apply_oembed_metadata(info: &mut TrackInfo, payload: &Value) -> bool {
+1657: fn select_best_adaptive_audio(formats: &[Value]) -> Option<SelectedFormat> {
+1841: fn parse_video_renderer(renderer: &Value, requester: Option<UserId>) -> Option<TrackInfo> {
+1899: fn extract_yt_text(val: Option<&Value>) -> Option<String> {
+1921: fn has_live_badge(renderer: &Value) -> bool {
+1951: fn collect_named_objects<'a>(value: &'a Value, keys: &[&str], out: &mut Vec<&'a Value>) {
+2264: fn select_best_ciphered_format(formats: &[Value]) -> Option<SelectedCiphered> {
+2359: fn encode_form(pairs: &[(&str, &str)]) -> String {
+2372: fn push_pct(out: &mut String, s: &str) {
+2504: #[tokio::test]
+2613: #[tokio::test]
+2696: #[tokio::test]
+2783: #[tokio::test]
+2852: #[tokio::test]
+2889: #[test]
+22: async fn spawn_mock_http_server<F>(handler: F) -> String
+118: #[test]
+119: fn routing_urls_prefixes_and_plain_text() {
+186: #[test]
+187: fn youtube_url_and_input_parsing() {
+233: #[test]
+234: fn youtube_player_format_selection_opus_aac_and_live_hls() {
+350: #[test]
+351: fn youtube_search_and_playlist_fixture_parsing() {
+461: #[tokio::test]
+462: async fn youtube_multi_client_fallback_via_mock_server() {
+539: #[tokio::test]
+540: async fn youtube_bot_check_client_is_cooled_down_between_requests() {
+629: #[test]
+630: fn youtube_huge_duration_saturates_without_overflow() {
+652: #[test]
+653: fn soundcloud_js_scraping_transcoding_selection_and_search_fixture() {
+735: #[tokio::test]
+736: async fn soundcloud_client_id_discovery_and_resolve_via_mock_server() {
+811: #[test]
+812: fn hls_master_and_media_playlist_parsing() {
+888: #[tokio::test]
+889: async fn hls_resolve_stream_follows_master_to_media_mock() {
+932: #[tokio::test]
+933: async fn direct_local_file_and_http_head_probe() {
+1036: #[tokio::test]
+1037: async fn restricted_sources_reject_local_files_and_private_network_targets() {
+1095: #[test]
+1096: fn spotify_url_parsing_and_embed_collection_extraction() {
+1145: #[test]
+1146: fn youtube_iframe_player_id_extraction_works() {
+1156: #[tokio::test]
+1157: async fn youtube_sts_js_extraction_and_pot_http_provider_work() {
+1198: #[tokio::test]
+1200: async fn live_youtube_local_cipher_and_stream_resolve() {
+228: async fn coordinator_loop(
+383: fn spawn_session(params: VoiceSessionParams, shared: Arc<SharedVoiceState>) -> ActiveSession {
+408: #[tokio::test]
+669: #[test]
+698: #[test]
+717: #[test]
+124: #[test]
+135: #[test]
+144: #[test]
+171: #[test]
+162: fn unix_timestamp_ms() -> u64 {
+169: async fn send_json_op<S, T>(ws_tx: &mut S, op: u8, d: &T) -> EngineResult<()>
+183: async fn send_dave_outbound<S>(ws_tx: &mut S, outbound: Vec<DaveOutbound>) -> EngineResult<()>
+575: #[test]
+595: #[tokio::test]
+639: #[test]
+9: async fn main() -> Result<(), Box<dyn std::error::Error>> {
+198: fn write_utf(out: &mut Vec<u8>, s: &str) -> EngineResult<()> {
+207: fn read_utf(buf: &[u8], cursor: &mut usize) -> EngineResult<String> {
+221: fn read_i64(buf: &[u8], cursor: &mut usize) -> EngineResult<i64> {
+239: fn read_bool(buf: &[u8], cursor: &mut usize) -> EngineResult<bool> {
+249: fn base64_encode(input: &[u8]) -> String {
+272: fn base64_decode(s: &str) -> Option<Vec<u8>> {
+307: #[test]
+73: async fn read_http_request(stream: &mut TcpStream) -> std::io::Result<Option<ParsedHttpRequest>> {
+129: fn find_double_crlf(data: &[u8]) -> Option<usize> {
+133: async fn handle_connection(
+328: async fn handle_session_route(
+519: async fn serve_ws(
+563: async fn write_json_response(
+581: async fn write_text_response(
+597: async fn write_empty_response(
+607: fn query_param(query: &str, key: &str) -> Option<String> {
+618: fn percent_decode(s: &str) -> String {
+636: fn hex_v(c: u8) -> Option<u8> {

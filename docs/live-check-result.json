@@ -1,0 +1,220 @@
+{
+  "node": "v26.13.1",
+  "checkedAt": "2026-12-27T07:57:47.007Z",
+  "results": [
+    {
+      "section": "resolve",
+      "name": "ytsearch",
+      "ok": true,
+      "ms": 940.5243999999999,
+      "detail": "Search(20)"
+    },
+    {
+      "section": "resolve",
+      "name": "youtube-video",
+      "ok": true,
+      "ms": 1938.6924000000001,
+      "detail": "Track \"Me at the zoo\" src=YouTube hint=webm opusPassthrough=true dur=19000 host=rr1---sn-8pxuo5hvcpax-i5oe.googlevideo.com"
+    },
+    {
+      "section": "resolve",
+      "name": "spotify-track",
+      "ok": true,
+      "ms": 1409.2859000000003,
+      "detail": "Track \"Never Gonna Give You Up\" src=Spotify hint=webm opusPassthrough=true dur=213560 host=rr1---sn-8pxuo5hvcpax-i5oe.googlevideo.com"
+    },
+    {
+      "section": "resolve",
+      "name": "spotify-playlist",
+      "ok": true,
+      "ms": 237.97230000000036,
+      "detail": "Playlist \"Today’s Top Hits\" (50)"
+    },
+    {
+      "section": "resolve",
+      "name": "soundcloud-track",
+      "ok": true,
+      "ms": 4250.7235,
+      "detail": "Track \"Flickermood\" src=SoundCloud hint=hls opusPassthrough=false dur=213886 host=playback.media-streaming.soundcloud.cloud"
+    },
+    {
+      "section": "resolve",
+      "name": "scsearch",
+      "ok": true,
+      "ms": 414.6866999999984,
+      "detail": "Search(10)"
+    },
+    {
+      "section": "resolve",
+      "name": "direct-mp3-small",
+      "ok": true,
+      "ms": 692.9807999999994,
+      "detail": "Track \"sample-6s.mp3\" src=HTTP hint=mp3 opusPassthrough=false dur=null host=samplelib.com"
+    },
+    {
+      "section": "resolve",
+      "name": "direct-mp3-large",
+      "ok": true,
+      "ms": 2252.5537000000004,
+      "detail": "Track \"SoundHelix-Song-1.mp3\" src=HTTP hint=mp3 opusPassthrough=false dur=null host=www.soundhelix.com"
+    },
+    {
+      "section": "resolve",
+      "name": "hls-apple-fmp4",
+      "ok": true,
+      "ms": 436.40560000000005,
+      "detail": "Track \"master.m3u8\" src=HLS hint=hls opusPassthrough=false dur=600000 host=devstreaming-cdn.apple.com"
+    },
+    {
+      "section": "resolve",
+      "name": "hls-mux-ts",
+      "ok": true,
+      "ms": 445.170900000001,
+      "detail": "Track \"x36xhzz.m3u8\" src=HLS hint=hls opusPassthrough=false dur=634567 host=test-streams.mux.dev"
+    },
+    {
+      "section": "playback",
+      "name": "youtube-inline",
+      "ok": true,
+      "ms": 670.5344000000005,
+      "detail": "worker=false frames=25/25 nonSilence=25 bytes=7092 end=n/a exception=none",
+      "ttfaMs": 669.4495000000006
+    },
+    {
+      "section": "playback",
+      "name": "youtube-worker",
+      "ok": true,
+      "ms": 744.2181,
+      "detail": "worker=true frames=25/25 nonSilence=25 bytes=7092 end=n/a exception=none",
+      "ttfaMs": 729.2985000000008
+    },
+    {
+      "section": "playback",
+      "name": "spotify-inline",
+      "ok": true,
+      "ms": 397.65219999999863,
+      "detail": "worker=false frames=25/25 nonSilence=25 bytes=8290 end=n/a exception=none",
+      "ttfaMs": 397.05139999999847
+    },
+    {
+      "section": "playback",
+      "name": "soundcloud-inline",
+      "ok": true,
+      "ms": 840.4563999999991,
+      "detail": "worker=false frames=25/25 nonSilence=25 bytes=8027 end=n/a exception=none",
+      "ttfaMs": 745.1744999999974
+    },
+    {
+      "section": "playback",
+      "name": "soundcloud-worker",
+      "ok": true,
+      "ms": 957.9791000000005,
+      "detail": "worker=true frames=25/25 nonSilence=25 bytes=8027 end=n/a exception=none",
+      "ttfaMs": 926.0374000000011
+    },
+    {
+      "section": "playback",
+      "name": "mp3-small-inline",
+      "ok": true,
+      "ms": 1502.8099999999977,
+      "detail": "worker=false frames=25/25 nonSilence=25 bytes=8345 end=n/a exception=none",
+      "ttfaMs": 1384.5820999999996
+    },
+    {
+      "section": "playback",
+      "name": "mp3-small-worker",
+      "ok": true,
+      "ms": 681.2245000000003,
+      "detail": "worker=true frames=25/25 nonSilence=25 bytes=8345 end=n/a exception=none",
+      "ttfaMs": 503.02820000000065
+    },
+    {
+      "section": "playback",
+      "name": "mp3-large-inline",
+      "ok": true,
+      "ms": 2472.3552999999993,
+      "detail": "worker=false frames=25/25 nonSilence=25 bytes=8345 end=n/a exception=none",
+      "ttfaMs": 2266.2435000000005
+    },
+    {
+      "section": "playback",
+      "name": "hls-apple-inline",
+      "ok": true,
+      "ms": 450.60819999999876,
+      "detail": "worker=false frames=25/25 nonSilence=25 bytes=5483 end=n/a exception=none",
+      "ttfaMs": 386.6363999999994
+    },
+    {
+      "section": "playback",
+      "name": "hls-apple-worker",
+      "ok": true,
+      "ms": 909.2343999999975,
+      "detail": "worker=true frames=25/25 nonSilence=25 bytes=5483 end=n/a exception=none",
+      "ttfaMs": 719.3527999999969
+    },
+    {
+      "section": "playback",
+      "name": "hls-mux-reject",
+      "ok": true,
+      "ms": 501.8802999999971,
+      "detail": "expected error containing \"MPEG-TS\" -> exception=\"demuxer error: symphonia probe failed: MPEG-TS segments are not supported (HLS variant lacks an audio-only rendition)\" end=loadFailed frames=0",
+      "ttfaMs": null
+    },
+    {
+      "section": "server",
+      "name": "GET /version (no auth)",
+      "ok": true,
+      "ms": 76.48050000000148,
+      "detail": "status=401 (expected 401)"
+    },
+    {
+      "section": "server",
+      "name": "GET /version (auth)",
+      "ok": true,
+      "ms": 50.59269999999742,
+      "detail": "status=200 body=\"4.0.0-rustlink\""
+    },
+    {
+      "section": "server",
+      "name": "GET /v4/info",
+      "ok": true,
+      "ms": 15.84939999999915,
+      "detail": "status=200 sourceManagers=[youtube,spotify,soundcloud,hls,http,local] filters=10"
+    },
+    {
+      "section": "server",
+      "name": "loadtracks ytsearch",
+      "ok": true,
+      "ms": 853.4850000000006,
+      "detail": "status=200 loadType=search results=20"
+    },
+    {
+      "section": "server",
+      "name": "loadtracks soundcloud",
+      "ok": true,
+      "ms": 899.8816000000006,
+      "detail": "status=200 loadType=track title=\"Flickermood\" source=soundcloud encodedLen=228"
+    },
+    {
+      "section": "server",
+      "name": "loadtracks spotify",
+      "ok": true,
+      "ms": 938.5820999999996,
+      "detail": "status=200 loadType=track title=\"Never Gonna Give You Up\" source=spotify"
+    },
+    {
+      "section": "server",
+      "name": "loadtracks direct mp3",
+      "ok": true,
+      "ms": 461.3660000000018,
+      "detail": "status=200 loadType=track source=http uri=https://samplelib.com/mp3/sample-6s.mp3"
+    },
+    {
+      "section": "server",
+      "name": "WS ready + ping/pong",
+      "ok": true,
+      "ms": 82.11819999999716,
+      "detail": "sessionId=rustlink-13472-1 userId=123456789012345678 resumed=false playersStatus=200 body=[]"
+    }
+  ]
+}

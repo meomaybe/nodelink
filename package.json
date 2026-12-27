@@ -1,0 +1,72 @@
+{
+  "name": "nodelink",
+  "version": "0.1.0",
+  "description": "Node.js/TypeScript port of Rustlink: ultra-low-latency Lavalink v4 compatible Discord audio engine (library + standalone server)",
+  "license": "MIT",
+  "type": "module",
+  "main": "./dist/cjs/index.js",
+  "module": "./dist/esm/index.js",
+  "types": "./dist/types/index.d.ts",
+  "exports": {
+    ".": {
+      "import": {
+        "types": "./dist/types/index.d.ts",
+        "default": "./dist/esm/index.js"
+      },
+      "require": {
+        "types": "./dist/types-cjs/index.d.ts",
+        "default": "./dist/cjs/index.js"
+      }
+    },
+    "./package.json": "./package.json",
+    "./*": {
+      "import": {
+        "types": "./dist/types/*.d.ts",
+        "default": "./dist/esm/*.js"
+      },
+      "require": {
+        "types": "./dist/types-cjs/*.d.ts",
+        "default": "./dist/cjs/*.js"
+      }
+    }
+  },
+  "bin": {
+    "nodelink-server": "./dist/esm/cli.js"
+  },
+  "files": [
+    "dist",
+    "assets",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.esm.json && tsc -p tsconfig.cjs.json && tsc -p tsconfig.types.json && node scripts/postbuild.mjs",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "bench:ttfa": "npm run build && node --import tsx bench/ttfa.bench.ts",
+    "live:check": "npm run build && node --import tsx scripts/live-check.ts",
+    "start": "node dist/esm/cli.js",
+    "bot": "node --import tsx examples/discord-bot.ts",
+    "prepublishOnly": "npm run build"
+  },
+  "dependencies": {
+    "opusscript": "^0.1.1",
+    "undici": "^8.14.1",
+    "ws": "^8.23.4"
+  },
+  "optionalDependencies": {
+    "@snazzah/davey": "^0.2.1",
+    "audio-decode": "^3.12.0"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "@types/ws": "^8.18.1",
+    "tsx": "^4.23.16",
+    "typescript": "^5.9.0",
+    "vitest": "^5.1.2"
+  }
+}
